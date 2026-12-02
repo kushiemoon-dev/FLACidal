@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v4.19.0: 2026-12-02
 
 ### Security
 - The headless server now listens on `127.0.0.1` by default (new `LISTEN_HOST` variable) and refuses to start on any other address unless `AUTH_TOKEN` is set.
@@ -61,12 +61,67 @@
 - **Notifications**: an error toast is announced as an alert, other toasts as a status, and the announcement area exists before the first toast.
 - **Contrast**: secondary and muted text, some badges and tags now reach a 4.5:1 ratio in both the dark and light themes. An automated axe scan of the 13 views checks this at 390 px and 1024 px.
 
-### flacidal-core v0.24.0 changes included in this release
+### flacidal-core v0.22.0 to v0.32.0 changes included in this release
+This release moves the Core from v0.22.0 (shipped in v4.18.2) to v0.32.0. Everything that changed in the Core in between:
+
+**v0.23.0**
+- Rename templates containing `..`, an absolute path or a drive letter are rejected, and the result must stay under the original folder.
+- Templates with a `/` such as `{artist}/{album}/{title}` create the missing sub-folders.
+
+**v0.24.0**
 - Endpoints start as `untested` and become `live` only after a real success or a successful probe. The previous behavior reported every fresh endpoint as `live`.
-- New `EndpointPool.ProbeEndpoints` and per-source `ProbeEndpoints` / `ProbeProxyEndpoints` with the three reference tracks (Tidal, Qobuz) and three reference ISRCs (Amazon). Each endpoint records its last probe result (`ok`, `failed`, `notfound`, with message and latency).
-- `Tier1Status` gains `tested`, so a self-hosted pool never queried is neither healthy nor broken. Its state is now computed after a source probe instead of before.
+- New `EndpointPool.ProbeEndpoints` and per-source `ProbeEndpoints` / `ProbeProxyEndpoints` with three reference tracks (Tidal, Qobuz) and three reference ISRCs (Amazon). Each endpoint records its last probe result (`ok`, `failed`, `notfound`, with message and latency). A failed probe never blacklists an endpoint.
+- `Tier1Status` gains `tested`, so a self-hosted pool never queried is neither healthy nor broken.
 - Soulseek reports `untested` until a connection test or a download succeeds.
-- Documentation of `ProbeSources` corrected: it routes requests through the pool and can change endpoint state, so it must only run on a user action; the background probe is `ProbeEndpoints`.
+
+**v0.25.0**
+- Tidal requests are bounded to 6 seconds and a stream failure now carries an actionable message.
+- The Qobuz fallback is guarded against a missing service or source.
+- The Soulseek login goroutine no longer dereferences closed listeners.
+- Control characters are stripped from m3u8 entries.
+- Cache, tag and rotation errors that were swallowed are now logged, and empty lists are returned as arrays instead of `null`.
+- `config.json` is written atomically with owner-only permissions.
+- The conversion output folder is created when missing and ffmpeg errors are summarized.
+- The `persistQueue` contract is documented and pinned.
+
+**v0.26.0**
+- The download folder is validated and listing errors are reported instead of looking like an empty library.
+
+**v0.27.0**
+- The file listing reads only FLAC headers and keeps a per-file cache.
+
+**v0.28.0**
+- The whole application is built once in `core.New(dataDir, Options)`, with typed accessors on `Core` and `Core.ApplyConfig` to reconfigure every component without a restart. `NewCore(dataDir)` stays as a wrapper.
+- The config is owned by the Core behind a lock.
+- New default source order (self-hosted first, then public sources, Soulseek last) with a one-time migration of the saved order. A saved order without Soulseek gets it appended last.
+- `setSourceOrder` also updates the download manager, so a Soulseek-first order activates the P2P pre-pass immediately.
+- Behavior for the mobile app: the persisted queue is restored at startup, per-track history is recorded, m3u8 generation and the Jellyfin and YouTube fallbacks follow the config from startup, workers follow `concurrentDownloads`, Amazon is always registered.
+- `SourceManager` and `TidalSource` availability are safe for concurrent use while settings are applied.
+
+**v0.29.0**
+- New `Core.TestSoulseekLogin`: a connection test on a throwaway session that reports the real failure message, spaced at least 10 seconds apart to avoid a login ban.
+- New `SoulseekHealth`, derived from memory only: `untested`, then `online` after a success, `dead` when disabled or refused. Server login refusals (`INVALIDPASS`, `INVALIDUSERNAME`, `INVALIDVERSION`) are reported instead of ending in a timeout.
+- The native client is the only Soulseek engine. Leftover partial downloads are removed on the first session and `Close` no longer waits for a login or transfer in progress.
+- Removed: the `sldl` source and its installer, and `Config.SoulseekBinaryPath` (existing configs load fine and the key is dropped on the next save).
+
+**v0.30.0**
+- One management entry point for extensions (list, install, install from registry, uninstall, enable, credentials, registries, browse, effective source order). The official registry is offered on first launch.
+- Extension ids are valid `sourceOrder` names; active extensions sit right before Soulseek by default and a chosen position survives resynchronisation.
+- Hardened install: valid ids only, no shadowing of a native source, `https` zips of at most 5 MiB (32 entries, 10 MiB unpacked), atomic install.
+- A newly installed extension is disabled; the enabled state is persisted. An update keeps the enabled state and credentials only while the extension talks to the same hosts, scheme and port with the same auth fields.
+- Registry installs and updates are tied to what was listed.
+- Outbound calls need the `network` permission and cannot change host; auth headers are dropped on a host change; API answers are capped at 5 MiB and downloaded files at 1 GiB. `auth.json` is written atomically with mode 0600.
+
+**v0.31.0**
+- `LogBuffer.Subscribe` delivers each new log entry (non blocking, bounded per subscriber), which powers the live logs.
+
+**v0.32.0**
+- Album labels in Tidal search results (first 20, 4 lookups at a time, a failed lookup never fails the search).
+- Per-request download quality (`HI_RES`, `HI_RES_LOSSLESS`, `LOSSLESS`, `HIGH`, `LOW`, `ATMOS`) without touching the configured one.
+- Atmos never falls back to another quality: a track without an Atmos stream fails with `this track has no Dolby Atmos version`.
+- `.m4a` downloads are listed (additive `codec` field) and can be deleted.
+- Cancellable batch analysis (up to 5000 files, `min(NumCPU, 4)` at a time) and a CSV or JSON report with neutralised formula cells.
+- `DownloadManager.GetPendingJobs` returns a copy of the queued jobs.
 
 ### Changed
 - **Default source order is now self-hosted sources first, then public sources, Soulseek last** (`tidal, qobuz, amazon, bandcamp, soulseek` without any self-hosted instance). Until you pick an order yourself, the default follows your self-hosted endpoints. An order you choose is kept as is, Soulseek first included.
@@ -90,19 +145,29 @@
 - Rename templates containing `..` or an absolute path are rejected, and `{artist}/{album}/{title}` now creates the missing sub-folders (via flacidal-core v0.23.0).
 - **Slow library listing**: listing read every FLAC file whole, one after the other. It now reads only the file headers, in parallel, and keeps a per-file cache that is dropped when a file's size or modification time changes. On a generated library of 1189 files with 500 KB covers, the listing went from about 158 ms to 14 ms on a first pass and 6 ms on a repeat (files already in the OS page cache, so a cold disk will be slower).
 - **Wrong source label**: a file with an ISRC but no source named in its comment was labelled `tidal`. It is now `unknown`, so the source filter of the mobile library no longer lists such files under Tidal.
-- **Download quality reverted to Lossless on save** (#24): saving Settings wrote `LOSSLESS` and reset the legacy `organizeFolders` option whatever you had chosen. Save now keeps the chosen quality, and changing download options no longer drops the other live downloader options (folder template, fallback order, skip existing, and so on) until the next restart.
+- **Saving Settings reset the download quality** (#24): the save called `SetDownloadOptions` with a hardcoded `LOSSLESS` quality and organized folders off, overwriting the choice. The extra call is gone and `App.SetDownloadOptions` now merges the six received fields into the current options instead of replacing the whole struct.
+- The desktop event queue is stopped cleanly on shutdown, and the progress of a batch analysis goes through the same serialised event path as the other events.
 
 ### Breaking
 - Docker users must set `FLACIDAL_AUTH_TOKEN` (see the README); the compose file refuses to start without it.
+- The headless server listens on `127.0.0.1` by default and refuses to start on another address unless `AUTH_TOKEN` is set. The wildcard CORS policy is gone: list the allowed origins in `CORS_ORIGINS`.
+- The `sldl` Soulseek engine is removed. `soulseekBinaryPath` in existing configs is ignored and Soulseek requires `soulseekEnabled`.
+- The default source order changes (self-hosted first, Soulseek last). A saved order that matched a previous default is migrated once; any other saved order is kept.
+- Extensions installed from now on arrive disabled until you enable them.
 
 ### Dependencies
-- flacidal-core bumped to v0.28.0.
+- flacidal-core bumped from v0.22.0 to v0.32.0 (see above).
+- Updated `echo/v4` to 4.16.1 and `klauspost/compress` to 1.18.7 (indirect, through Wails), which also moves `golang.org/x/crypto`, `net`, `sys` and `text` forward.
+- Frontend updated to Vite 8.3.8, Vitest 4.1.12 and `source-map-js` 1.2.4; `minimatch` is forced to `^11.0.1` through npm overrides.
+- Two `echo` advisories (the rate limiter and the `X-Real-IP` proxy header) have no patched release yet and stay open.
 
 ### Development
 - New HTTP e2e suite (`frontend/e2e-http/`) that starts the real headless server on temporary folders, with no Wails mock and no `page.route`: boot of the 13 views, download folder checks, Files on real FLAC files (list, metadata, delete, rename) and the access token. Run it with `npm run test:e2e:http` or `make test-e2e-http`.
 - `make test-e2e` now runs from the repository root and covers both the mocked and the HTTP suites.
 - New blocking `e2e` job in the test workflow (mocked suite, HTTP suite, and the navigation boot test without retry), with the Playwright reports uploaded when it fails.
 - `cmd/server` is wired through a testable `run` function, shutdown now waits at most 5 seconds for open connections and 5 more for running downloads, a second Ctrl-C works while it waits and a signal during startup stops the server; its coverage went from 21 % to 91 %; the Go CI job fails below 60 %.
+- The e2e job runs on `ubuntu-24.04`.
+- Star history is published on its own branch instead of through a pull request.
 
 ## v4.18.2: 2026-09-30
 
