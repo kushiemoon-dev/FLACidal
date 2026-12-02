@@ -1,7 +1,7 @@
 # Maintainer: kushiemoon-dev <noreply@users.noreply.github.com>
 pkgname=flacidal-bin
 _appname=flacidal
-pkgver=4.18.2
+pkgver=4.19.0
 pkgrel=1
 pkgdesc='Free FLAC and hi-res music downloader (Tidal, Qobuz, Amazon, Soulseek, Bandcamp)'
 arch=('x86_64')
@@ -12,14 +12,13 @@ license=('MIT')
 # Confirmed by running the extracted binary and inspecting /proc/PID/maps:
 # it loads libwebkit2gtk-4.1.so + libgtk-3.so, not the (chaotic-aur-only) webkit2gtk 4.0.
 depends=('webkit2gtk-4.1' 'gtk3')
-optdepends=('ffmpeg: audio conversion (FLAC/AIFF/ALAC/WAV)'
-            'slsk-batchdl: Soulseek (slsk) downloads')
+optdepends=('ffmpeg: audio conversion (FLAC/AIFF/ALAC/WAV)')
 provides=('flacidal')
 conflicts=('flacidal')
 options=('!strip' '!debug')
 source=("${_appname}-${pkgver}.AppImage::${url}/releases/download/v${pkgver}/flacidal_linux_amd64.AppImage"
         "LICENSE-${pkgver}::${url}/raw/v${pkgver}/LICENSE")
-sha256sums=('55404f4a3cc730c73b9c076f6645e4d1fd3c075dc2eb360fca079e57a8d2f2cd'
+sha256sums=('bb61fa9229ab85dda85dd28ce20c53a87ba5f1735e557296abad004e468c9cae'
             '7576c6620cb1d95a2633595c1bedf85c70541d4ae3c3b2fc31bad8be11a14e67')
 
 prepare() {
